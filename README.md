@@ -3,8 +3,11 @@
 - `chaty-bails/` — la librería (Baileys falso). Cero dependencias, Node 18+.
 - `bot-template/` — bot mini de plantilla.
 - `api-server/` — la API Baileys lista para subir a Vercel (guía en su README).
+- `host-panel/` — Chaty Host: la página del hosting (Vercel).
+- `host-runner/` — el motor que ejecuta los bots (máquina siempre encendida).
+- `chaty-patch/` — parche para tu app Chaty (verificación del número).
 - `PROTOCOL.md` — acciones que la app/hosting deben implementar para conectar todo.
-- `test/` — pruebas: `node test/e2e.js` y `node test/media.js`.
+- `test/` — pruebas: `node test/e2e.js`, `media.js`, `host.js`, `ui.js`.
 
 Pendiente: conectar con la app Chaty (acciones del lado de Chaty en PROTOCOL.md) y la notificación de vinculación.
 

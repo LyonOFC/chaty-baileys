@@ -6,6 +6,6 @@
   "scripts": { "start": "node index.js" },
   "engines": { "node": ">=18" },
   "dependencies": {
-    "@whiskeysockets/baileys": "file:../chaty-bails"
+    "@whiskeysockets/baileys": "file:./libs/chaty-bails"
   }
 }

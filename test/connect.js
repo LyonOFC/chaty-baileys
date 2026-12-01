@@ -25,6 +25,7 @@ const SECRET = 'clave-compartida-de-prueba-123456', NUM = '50422220002', GID = '
   await new Promise(r => sock.ev.on('connection.update', async u => {
     if (u.connection === 'connecting' && !state.creds.registered) { assert.strictEqual(await sock.requestPairingCode(NUM), 'CHATBOTS');
       const p = hooks.find(x => x.kind === 'pair' && x.phone === NUM); assert(p && p.notify === true && !('code' in p), 'Chaty recibe el aviso de vinculación, sin el código');
+      const pd = await call('bot_pending', { secret: SECRET, phone: NUM }); assert(pd.pending && pd.pending.device && !('code' in pd.pending), 'bot_pending no revela el código');
       assert.strictEqual((await call('bot_approve', { secret: 'mala', phone: NUM, code: 'CHATBOTS' })).status, 403);
       assert.strictEqual((await call('bot_approve', { secret: SECRET, phone: NUM, code: 'CHAT-BOTS' })).status, 200);   // lo que hace Chaty al recibir el código en el chat oficial
     }

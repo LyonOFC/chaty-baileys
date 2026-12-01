@@ -36,7 +36,7 @@ function createApp(cfg = cfgDefault, store) {
       if (await store.incr('rl:pair:' + phone, 60) > 10) throw new E('Demasiados intentos, espera un minuto', 429);
       const pid = crypto.randomBytes(8).toString('hex');
       await store.set('bp:' + pid, { phone, code, status: 'pending', device: String(b.device || '').slice(0, 40) }, 600);
-      await store.set('bpp:' + phone, { pid, code }, 600);
+      await store.set('bpp:' + phone, { pid, code, device: String(b.device || '').slice(0, 30), t: now() }, 600);
       if (chatyOn()) {   // Chaty le manda el aviso "un bot quiere vincularse" desde su cuenta oficial (máx. 1 cada 10 min por número)
         const first = (await store.incr('pn:' + phone, 600)) === 1;
         try { await hook({ kind: 'pair', phone, device: b.device, notify: first }); }
@@ -81,7 +81,7 @@ function createApp(cfg = cfgDefault, store) {
     async bot_logout(b, req) { const m = /^Bearer\s+(\S+)/i.exec(req.headers.authorization || ''); if (m) await store.del('bt:' + m[1]); return { ok: 1 }; },
 
     /* --- las usa el servidor de Chaty (con APP_SECRET) --- */
-    async bot_pending(b) { secret(b); const p = await store.get('bpp:' + digits(b.phone)); return { pending: p ? { code: p.code, pid: p.pid } : null }; },
+    async bot_pending(b) { secret(b); const p = await store.get('bpp:' + digits(b.phone)); return { pending: p ? { pid: p.pid, device: p.device || 'bot', t: p.t || 0 } : null }; },
     async bot_approve(b) {   // el usuario metió el código en la app
       secret(b); const phone = digits(b.phone), pp = await store.get('bpp:' + phone);
       if (!pp || !same(pp.code, String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''))) throw new E('Código incorrecto o vencido', 404);

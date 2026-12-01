@@ -1,8 +1,0 @@
-{
-  "name": "chaty-host-runner",
-  "version": "1.0.0",
-  "private": true,
-  "main": "runner.js",
-  "engines": { "node": ">=18" },
-  "scripts": { "start": "node runner.js" }
-}

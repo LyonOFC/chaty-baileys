@@ -16,11 +16,16 @@ function createApp(cfg = cfgDefault, store) {
     if (!s) throw new E('auth', 401); return s;   // { id: número del bot, name }
   };
   const evKey = id => 'be:' + id, outKey = id => 'bo:' + id, chan = id => 'bn:' + id;
-  const out = async (bot, item) => {
-    const i = await store.add(outKey(bot.id), { ...item, t: now() });
-    if (cfg.CHATY_HOOK_URL) await fetch(cfg.CHATY_HOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-chaty-secret': cfg.APP_SECRET }, body: JSON.stringify({ bot: bot.id, i, ...item }), signal: AbortSignal.timeout(4000) }).catch(() => {});
-    return i;
-  };
+  const chatyOn = () => !!(cfg.CHATY_URL && cfg.APP_SECRET);
+  /* le pide algo a Chaty en nombre de un bot (Chaty valida todo: bloqueos, miembros, tamaños) */
+  async function hook(body) {
+    let r; try { r = await fetch(String(cfg.CHATY_URL).replace(/\/$/, '') + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 'bot_hook', secret: cfg.APP_SECRET, ...body }), signal: AbortSignal.timeout(10000) }); }
+    catch (e) { throw new E('No pude hablar con Chaty', 502); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new E(j.err || 'Error de Chaty', [400, 403, 404].includes(r.status) ? r.status : 502);
+    return j;
+  }
+  const out = async (bot, item) => store.add(outKey(bot.id), { ...item, t: now() });   // modo prueba: sin Chaty conectado
 
   const A = {
     /* --- las usa el bot (chaty-bails) --- */
@@ -31,7 +36,12 @@ function createApp(cfg = cfgDefault, store) {
       if (await store.incr('rl:pair:' + phone, 60) > 10) throw new E('Demasiados intentos, espera un minuto', 429);
       const pid = crypto.randomBytes(8).toString('hex');
       await store.set('bp:' + pid, { phone, code, status: 'pending', device: String(b.device || '').slice(0, 40) }, 600);
-      await store.set('bpp:' + phone, { pid, code }, 600);   // aquí se podrá avisar a la app (después)
+      await store.set('bpp:' + phone, { pid, code }, 600);
+      if (chatyOn()) {   // Chaty le manda el aviso "un bot quiere vincularse" desde su cuenta oficial (máx. 1 cada 10 min por número)
+        const first = (await store.incr('pn:' + phone, 600)) === 1;
+        try { await hook({ kind: 'pair', phone, device: b.device, notify: first }); }
+        catch (e) { if (e.code === 404) { await store.del('bpp:' + phone); await store.del('bp:' + pid); throw e; } console.error('aviso de vinculación:', e.message); }
+      }
       return { ok: 1, pid };
     },
     async bot_pair_status(b) {
@@ -53,16 +63,18 @@ function createApp(cfg = cfgDefault, store) {
       if (!text) throw new E('Mensaje vacío');
       if (text.length > 190000) throw new E('La foto pesa demasiado para Chaty (máx. ~140 KB)');
       if (!b.chat && !b.to) throw new E('Falta chat o to');
+      if (chatyOn()) return hook({ kind: 'send', bot: s.id, chat: b.chat ? String(b.chat) : undefined, to: b.to ? digits(b.to) : undefined, text, reply: +b.reply || undefined });
       const i = await out(s, { kind: 'send', chat: b.chat ? String(b.chat) : undefined, to: b.to ? digits(b.to) : undefined, text, reply: +b.reply || undefined });
       return { ok: 1, msg: { i, x: text, t: now() }, chat: b.chat ? String(b.chat) : undefined };
     },
-    async bot_edit(b, req) { const s = await session(req); await out(s, { kind: 'edit', chat: String(b.chat || ''), id: +b.id, text: String(b.text || '').slice(0, 2000) }); return { ok: 1 }; },
-    async bot_del(b, req) { const s = await session(req); await out(s, { kind: 'del', chat: String(b.chat || ''), id: +b.id }); return { ok: 1 }; },
-    async bot_typing(b, req) { const s = await session(req); await out(s, { kind: 'typing', chat: b.chat, to: b.to }); return { ok: 1 }; },
-    async bot_read(b, req) { const s = await session(req); await out(s, { kind: 'read', chat: b.chat, to: b.to }); return { ok: 1 }; },
+    async bot_edit(b, req) { const s = await session(req); if (chatyOn()) return hook({ kind: 'edit', bot: s.id, chat: String(b.chat || ''), id: +b.id, text: String(b.text || '').slice(0, 2000) }); await out(s, { kind: 'edit', chat: String(b.chat || ''), id: +b.id, text: String(b.text || '').slice(0, 2000) }); return { ok: 1 }; },
+    async bot_del(b, req) { const s = await session(req); if (chatyOn()) return hook({ kind: 'del', bot: s.id, chat: String(b.chat || ''), id: +b.id }); await out(s, { kind: 'del', chat: String(b.chat || ''), id: +b.id }); return { ok: 1 }; },
+    async bot_typing(b, req) { const s = await session(req); if (chatyOn()) { hook({ kind: 'typing', bot: s.id, chat: b.chat }).catch(() => {}); return { ok: 1 }; } await out(s, { kind: 'typing', chat: b.chat, to: b.to }); return { ok: 1 }; },
+    async bot_read(b, req) { const s = await session(req); if (chatyOn()) { hook({ kind: 'read', bot: s.id, chat: b.chat }).catch(() => {}); return { ok: 1 }; } await out(s, { kind: 'read', chat: b.chat, to: b.to }); return { ok: 1 }; },
     async bot_profile(b, req) { const s = await session(req); await out(s, { kind: 'profile', name: b.name, bio: b.bio }); if (b.name) { s.name = String(b.name).slice(0, 40); await store.set('bt:' + /^Bearer\s+(\S+)/i.exec(req.headers.authorization)[1], s); } return { ok: 1 }; },
     async bot_group(b, req) {
-      await session(req);
+      const s = await session(req);
+      if (chatyOn()) return hook({ kind: 'group', bot: s.id, chat: String(b.chat || '') });
       const g = await store.get('bg:' + String(b.chat || ''));
       return g || { id: b.chat, name: 'Grupo', admin: null, created: 0, members: [] };
     },
@@ -75,15 +87,17 @@ function createApp(cfg = cfgDefault, store) {
       if (!pp || !same(pp.code, String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''))) throw new E('Código incorrecto o vencido', 404);
       const p = await store.get('bp:' + pp.pid); if (!p) throw new E('Solicitud vencida', 404);
       const token = crypto.randomBytes(24).toString('hex'), name = String(b.name || 'Bot ' + phone).slice(0, 40);
-      await store.set('bt:' + token, { id: phone, name });
+      const old = await store.get('bpt:' + phone); if (old) await store.del('bt:' + old);
+      await store.set('bt:' + token, { id: phone, name }); await store.set('bpt:' + phone, token);
       await store.set('bp:' + pp.pid, { ...p, status: 'approved', token, name }, 600); await store.del('bpp:' + phone);
       return { ok: 1 };
     },
+    async bot_unlink(b) { secret(b); const phone = digits(b.phone), t = await store.get('bpt:' + phone); if (t) await store.del('bt:' + t); await store.del('bpt:' + phone); return { ok: 1 }; },
     async bot_reject(b) { secret(b); const pp = await store.get('bpp:' + digits(b.phone)); if (pp) { const p = await store.get('bp:' + pp.pid); if (p) await store.set('bp:' + pp.pid, { ...p, status: 'rejected' }, 60); await store.del('bpp:' + digits(b.phone)); } return { ok: 1 }; },
     async bot_ingest(b) {   // Chaty entrega un mensaje al bot
       secret(b); const bot = digits(b.bot), e = b.event || {};
       if (!bot || !e.chat || !e.from || e.text == null) throw new E('Evento inválido');
-      const i = await store.add(evKey(bot), { chat: String(e.chat), from: digits(e.from), name: e.name, text: String(e.text), g: !!e.g, q: e.q, kind: e.kind, deleted: e.deleted, t: e.t || now() });
+      const i = await store.add(evKey(bot), { chat: String(e.chat), from: digits(e.from), name: e.name, text: String(e.text), g: !!e.g, q: e.q, mid: e.mid, kind: e.kind, deleted: e.deleted, t: e.t || now() });
       await store.notify(chan(bot)); return { ok: 1, i };
     },
     async bot_group_set(b) { secret(b); await store.set('bg:' + String(b.chat), b.group); return { ok: 1 }; },

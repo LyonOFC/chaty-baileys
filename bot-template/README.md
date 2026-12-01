@@ -8,7 +8,7 @@ Es una plantilla independiente: ya trae `chaty-bails` dentro de `libs/`, no nece
 ## Probar
 1. Edita `config.js` (nombre, prefijo, tu número de Chaty en `owner` y `phoneNumber`).
 2. `npm install` y `npm start`.
-3. Aparece **CHAT-BOTS**: ingrésalo en Chaty (Dispositivos vinculados). Cuando conecte, escribe `.menu`.
+3. Aparece **CHAT-BOTS** y te llega un aviso del chat oficial de Chaty: escribe ese código ahí mismo. Cuando conecte, escribe `.menu`. (Para desvincular: escribe `desvincular` en ese chat.)
 
 ## Crear un comando
 Copia `commands/eco.js`, cambia `name`, `desc` y `run`. Se carga solo. `owner: true` lo limita al dueño.

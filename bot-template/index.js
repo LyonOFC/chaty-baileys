@@ -21,7 +21,7 @@ async function start() {
       try {
         const code = await sock.requestPairingCode(config.phoneNumber, config.pairingCode);
         console.log('\n  Código de vinculación:  ' + code.match(/.{1,4}/g).join('-'));
-        console.log('  Entra a Chaty > Dispositivos vinculados e ingresa el código.\n');
+        console.log('  Te llegó un aviso del chat oficial de Chaty: escribe ahí este código para vincular el bot.\n');
       } catch (e) { pairing = false; console.log('No se pudo pedir el código:', e.message); }
     }
   });

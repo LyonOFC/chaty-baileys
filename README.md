@@ -1,16 +1,11 @@
-# Chaty Bails (proyecto completo)
+# Chaty Baileys
 
-- `chaty-bails/` — la librería (Baileys falso). Cero dependencias, Node 18+.
-- `bot-template/` — bot mini de plantilla.
-- `api-server/` — la API Baileys lista para subir a Vercel (guía en su README).
-- `host-panel/` — Chaty Host: la página del hosting (Vercel).
-- `host-runner/` — el motor que ejecuta los bots (máquina siempre encendida).
-- `chaty-patch/` — parche para tu app Chaty (verificación del número).
-- `PROTOCOL.md` — acciones que la app/hosting deben implementar para conectar todo.
-- `test/` — pruebas: `node test/e2e.js`, `media.js`, `host.js`, `ui.js`.
+El conector que permite que los bots (hechos como bots de WhatsApp con Baileys) funcionen en Chaty.
 
-Pendiente: conectar con la app Chaty (acciones del lado de Chaty en PROTOCOL.md) y la notificación de vinculación.
+- `chaty-bails/` — la librería (Baileys "falsa"): misma API que `@whiskeysockets/baileys`, sin dependencias.
+- `bot-template/` — bot mini de ejemplo, listo para descargar y usar como base.
+- `api-server/` — la API que conecta los bots con la app Chaty (se despliega en Vercel; ver su README).
+- `PROTOCOL.md` — cómo hablan el bot, la API y Chaty.
+- `test/` — pruebas (`node test/e2e.js`, `media.js`, `connect.js`).
 
-## Descargar solo la plantilla del bot
-En Termux: `curl -L https://github.com/LyonOFC/chaty-baileys/archive/refs/heads/main.zip -o t.zip && unzip -q t.zip 'chaty-baileys-main/bot-template/*' && mv chaty-baileys-main/bot-template mi-bot && rm -r t.zip chaty-baileys-main`
-(`libs/chaty-bails` dentro de la plantilla es una copia de `chaty-bails/`: si cambias la librería, copia los cambios allí.)
+Es un proyecto independiente de **Chaty Host** (el hosting) y de la app **Chaty**; se conectan entre sí solo por los secretos y las direcciones de cada uno.

@@ -114,9 +114,9 @@ function createApp(cfg = cfgDefault, store) {
   const handler = async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
     if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
-    const path = (req.url || '/').split('?')[0];
-    if (req.method === 'GET' && (path === '/' || path === '/api')) return send(res, 200, { ok: 1, name: 'chaty-bails-api', store: store.kind, secret: !!cfg.APP_SECRET });
-    if (req.method !== 'POST' || path !== '/api') return send(res, 404, { err: 'No encontrado' });
+    // No depende de la ruta (Vercel puede reescribirla): GET = estado, POST = API
+    if (req.method === 'GET' || req.method === 'HEAD') return send(res, 200, { ok: 1, name: 'chaty-bails-api', store: store.kind, secret: !!cfg.APP_SECRET, chaty: !!(cfg.CHATY_URL && cfg.APP_SECRET) });
+    if (req.method !== 'POST') return send(res, 404, { err: 'No encontrado' });
     try {
       const b = await readBody(req), f = Object.prototype.hasOwnProperty.call(A, b.a) && A[b.a];
       if (!f) throw new E('Acción desconocida');

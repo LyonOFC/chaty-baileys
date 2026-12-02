@@ -55,4 +55,61 @@ function upstashStore(url, token) {
     }
   };
 }
-module.exports = { memoryStore, upstashStore };
+
+/* Almacén en Turso (la base de datos de Chaty): sin límite práctico de bots. Esperar mensajes = revisar cada 1.5 s
+   una consulta por índice que no lee filas, así que no gasta cupo (a diferencia de Redis, que cobra cada comando). */
+function tursoStore(client) {
+  const T = { kv: 'bails_kv', log: 'bails_log', seq: 'bails_seq' };
+  const now = () => Math.floor(Date.now() / 1000);
+  let ready = null;
+  const init = () => ready || (ready = client.batch([
+    `CREATE TABLE IF NOT EXISTS ${T.kv}(k TEXT PRIMARY KEY, v TEXT, exp INTEGER DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS ${T.log}(k TEXT NOT NULL, i INTEGER NOT NULL, v TEXT, PRIMARY KEY(k,i))`,
+    `CREATE TABLE IF NOT EXISTS ${T.seq}(k TEXT PRIMARY KEY, n INTEGER NOT NULL)`], 'write').catch(e => { ready = null; throw e; }));
+  const rows = async (sql, args = []) => { await init(); return (await client.execute({ sql, args })).rows; };
+  const run = async (sts) => { await init(); return client.batch(sts, 'write'); };
+  const live = '(exp=0 OR exp>?)';
+  const self = {
+    kind: 'turso',
+    async get(k) { const r = (await rows(`SELECT v FROM ${T.kv} WHERE k=? AND ${live}`, [k, now()]))[0]; return r ? JSON.parse(r.v) : null; },
+    async set(k, v, ttl) { await run([{ sql: `INSERT INTO ${T.kv}(k,v,exp) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, exp=excluded.exp`, args: [k, JSON.stringify(v), ttl ? now() + ttl : 0] }]); },
+    async del(k) { await run([{ sql: `DELETE FROM ${T.kv} WHERE k=?`, args: [k] }]); },
+    async incr(k, ttl) {
+      const n = now(), res = await run([
+        { sql: `DELETE FROM ${T.kv} WHERE k=? AND exp>0 AND exp<=?`, args: [k, n] },
+        { sql: `INSERT INTO ${T.kv}(k,v,exp) VALUES(?,'1',?) ON CONFLICT(k) DO UPDATE SET v=CAST(CAST(v AS INTEGER)+1 AS TEXT)`, args: [k, ttl ? n + ttl : 0] },
+        { sql: `SELECT v FROM ${T.kv} WHERE k=?`, args: [k] }]);
+      return +res[2].rows[0].v;
+    },
+    async decr(k) {
+      const res = await run([
+        { sql: `UPDATE ${T.kv} SET v=CAST(MAX(CAST(v AS INTEGER)-1,0) AS TEXT) WHERE k=?`, args: [k] },
+        { sql: `SELECT v FROM ${T.kv} WHERE k=?`, args: [k] }]);
+      return res[1].rows[0] ? +res[1].rows[0].v : 0;
+    },
+    async add(k, item) {
+      const res = await run([
+        { sql: `INSERT INTO ${T.seq}(k,n) VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=n+1`, args: [k] },
+        { sql: `INSERT INTO ${T.log}(k,i,v) VALUES(?,(SELECT n FROM ${T.seq} WHERE k=?),?)`, args: [k, k, JSON.stringify(item)] },
+        { sql: `SELECT n FROM ${T.seq} WHERE k=?`, args: [k] }]);
+      const i = +res[2].rows[0].n;
+      if (i % 50 === 0) await run([{ sql: `DELETE FROM ${T.log} WHERE k=? AND i<=?`, args: [k, i - 500] }]);
+      return i;
+    },
+    async since(k, i) { return (await rows(`SELECT i,v FROM ${T.log} WHERE k=? AND i>? ORDER BY i LIMIT 100`, [k, i])).map(r => ({ ...JSON.parse(r.v), i: +r.i })); },
+    async last(k) { const r = (await rows(`SELECT n FROM ${T.seq} WHERE k=?`, [k]))[0]; return r ? +r.n : 0; },
+    async delLog(k) { await run([{ sql: `DELETE FROM ${T.log} WHERE k=?`, args: [k] }, { sql: `DELETE FROM ${T.seq} WHERE k=?`, args: [k] }]); },
+    async notify() {},
+    async waitFor(ch, ms, check) {
+      const end = Date.now() + ms;
+      for (;;) {
+        const v = await check(); if (v) return v;
+        const left = end - Date.now(); if (left <= 0) return null;
+        await new Promise(r => setTimeout(r, Math.min(1500, left)));
+      }
+    }
+  };
+  return self;
+}
+
+module.exports = { memoryStore, upstashStore, tursoStore };

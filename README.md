@@ -1,11 +1,8 @@
-# Chaty Baileys
+# Chaty Baileys — la API
 
-El conector que permite que los bots (hechos como bots de WhatsApp con Baileys) funcionen en Chaty.
+Esta carpeta es la **API** que conecta los bots con la app Chaty (`api-server/`, se despliega en Vercel). Es un proyecto aparte de:
+- **chaty-bails** (repo `LyonOFC/chaty-bails`): la librería que usan los bots en vez de la Baileys original.
+- **chaty-bot-template**: un bot de ejemplo.
+- La app **Chaty**.
 
-- `chaty-bails/` — la librería (Baileys "falsa"): misma API que `@whiskeysockets/baileys`, sin dependencias.
-- `bot-template/` — bot mini de ejemplo, listo para descargar y usar como base.
-- `api-server/` — la API que conecta los bots con la app Chaty (se despliega en Vercel; ver su README).
-- `PROTOCOL.md` — cómo hablan el bot, la API y Chaty.
-- `test/` — pruebas (`node test/e2e.js`, `media.js`, `connect.js`).
-
-Es un proyecto independiente de **Chaty Host** (el hosting) y de la app **Chaty**; se conectan entre sí solo por los secretos y las direcciones de cada uno.
+`PROTOCOL.md` explica cómo hablan el bot, la API y Chaty.

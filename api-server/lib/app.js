@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('crypto');
 const cfgDefault = require('../config');
-const { memoryStore, upstashStore } = require('../store');
+const { memoryStore, upstashStore, tursoStore } = require('../store');
 
 class E extends Error { constructor(m, c = 400) { super(m); this.code = c; } }
 const now = () => Math.floor(Date.now() / 1000);
@@ -9,7 +9,8 @@ const digits = s => String(s || '').replace(/\D/g, '');
 const same = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 
 function createApp(cfg = cfgDefault, store) {
-  store = store || (cfg.UPSTASH_URL && cfg.UPSTASH_TOKEN ? upstashStore(cfg.UPSTASH_URL, cfg.UPSTASH_TOKEN) : memoryStore());
+  store = store || (cfg.TURSO_URL && cfg.TURSO_TOKEN ? tursoStore(require('@libsql/client/web').createClient({ url: cfg.TURSO_URL, authToken: cfg.TURSO_TOKEN }))
+    : cfg.UPSTASH_URL && cfg.UPSTASH_TOKEN ? upstashStore(cfg.UPSTASH_URL, cfg.UPSTASH_TOKEN) : memoryStore());
   const secret = b => { if (!cfg.APP_SECRET) throw new E('Falta APP_SECRET en la configuración', 503); if (!same(b.secret || '', cfg.APP_SECRET)) throw new E('No autorizado', 403); };
   const session = async req => {
     const m = /^Bearer\s+(\S+)/i.exec(req.headers.authorization || ''); const s = m && await store.get('bt:' + m[1]);

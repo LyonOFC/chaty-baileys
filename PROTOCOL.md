@@ -1,5 +1,7 @@
 # Protocolo de Chaty Baileys
 
+`bot (chaty-bails, en cualquier servidor) → API (Vercel) → Chaty`
+
 Todo va por `POST {servidor}/api` con JSON `{ "a": "<acción>", ... }`.
 
 ## 1. Bot → API  (lo usa `chaty-bails`; con `Authorization: Bearer <token>` salvo las dos primeras)

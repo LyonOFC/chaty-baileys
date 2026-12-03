@@ -10,5 +10,6 @@ module.exports = {
   // Clave compartida con Chaty (es BAILS_SECRET en el config de Chaty)
   APP_SECRET: env.APP_SECRET || 'f4c299dd26c052387c4216898f8db720a37672c7',
   CHATY_URL: env.CHATY_URL || 'https://chaty-weld.vercel.app',   // tu app Chaty
-  POLL_MAX_S: +env.BOT_POLL_MAX || 50     // máximo que espera cada consulta larga de un bot
+  POLL_MAX_S: +env.BOT_POLL_MAX || 50,    // máximo que espera cada consulta larga (modo antiguo)
+  STREAM_MAX_S: +env.STREAM_MAX_S || 55   // cada conexión en vivo dura hasta esto y el bot reconecta solo (máx. 280)
 };

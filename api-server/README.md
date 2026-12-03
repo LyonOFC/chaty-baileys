@@ -9,7 +9,7 @@ Ya están en `config.js` (Turso y `APP_SECRET`, que es `BAILS_SECRET` en el conf
 Importa el repo con **Root Directory = `api-server`** y haz Deploy. En `https://TU-API.vercel.app` (con curl) debe salir `"store":"turso","secret":true,"chaty":true`.
 
 ## Capacidad
-Cada bot conectado mantiene una consulta larga (~40 s) contra esta API. Vercel gratis (Hobby) incluye 1 millón de invocaciones al mes, y cada bot usa unas 65 mil: unos 15 bots. Para más, sube el plan de Vercel o corre esta misma API en cualquier servidor con Node (`node server.js`, por ejemplo en Railway o Render): no cambia nada de su código.
+Cada bot mantiene una conexión en vivo con esta API: los mensajes le llegan al instante, hay un latido cada 3 s y, si se corta en silencio, el bot reconecta solo en unos 8 s. La conexión se renueva cada `STREAM_MAX_S` segundos (55 por defecto). Con 55 s cada bot usa unas 47 mil invocaciones al mes, y Vercel gratis (Hobby) incluye 1 millón: unos 20 bots. Si tu Vercel permite funciones largas, pon `STREAM_MAX_S=280`: baja a unas 9 mil por bot (más de 100 bots). Para más, sube el plan o corre esta misma API en cualquier servidor con Node (`node server.js`, por ejemplo en Railway).
 
 ## Probar en local
 `node server.js` (memoria, sin Chaty: las respuestas del bot quedan en `bot_outbox`).

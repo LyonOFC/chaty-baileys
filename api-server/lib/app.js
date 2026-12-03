@@ -101,12 +101,36 @@ function createApp(cfg = cfgDefault, store) {
     async bot_ingest(b) {   // Chaty entrega un mensaje al bot
       secret(b); const bot = digits(b.bot), e = b.event || {};
       if (!bot || !e.chat || !e.from || e.text == null) throw new E('Evento inválido');
-      const i = await store.add(evKey(bot), { chat: String(e.chat), from: digits(e.from), name: e.name, text: String(e.text), g: !!e.g, q: e.q, mid: e.mid, kind: e.kind, deleted: e.deleted, t: e.t || now() });
+      const i = await store.add(evKey(bot), { chat: String(e.chat), from: digits(e.from), name: e.name, text: String(e.text), g: !!e.g, q: e.q, mid: e.mid, at: Date.now(), kind: e.kind, deleted: e.deleted, t: e.t || now() });
       await store.notify(chan(bot)); return { ok: 1, i };
     },
     async bot_group_set(b) { secret(b); await store.set('bg:' + String(b.chat), b.group); return { ok: 1 }; },
     async bot_outbox(b) { secret(b); const items = await store.since(outKey(digits(b.bot)), +b.since || 0); return { items: items.slice(0, 100) }; }
   };
+
+  /* Conexión en vivo: la API empuja cada mensaje al bot al instante y manda un latido cada 3 s.
+     Si la conexión se corta en silencio (datos móviles), el bot lo nota por la falta de latidos y reconecta. */
+  async function streamBot(b, req, res) {
+    const s = await session(req);
+    let since = +b.since || 0, reset = null;
+    const cur = await store.last(evKey(s.id)); if (since > cur) { since = cur; reset = cur; }
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache, no-transform'); res.setHeader('X-Accel-Buffering', 'no');
+    if (res.flushHeaders) res.flushHeaders();
+    let closed = false; req.on('close', () => { closed = true; }); res.on('close', () => { closed = true; });
+    const write = o => { if (!closed) res.write('data: ' + JSON.stringify(o) + '\n\n'); };
+    const maxMs = Math.min(+cfg.STREAM_MAX_S || 55, 280) * 1000, step = store.kind === 'upstash' ? 3000 : 1000, t0 = Date.now();
+    write({ hello: 1, reset, last: since, now: Date.now() });
+    let beat = Date.now();
+    const check = async () => { const ev = await store.since(evKey(s.id), since); return ev.length ? ev : null; };
+    while (!closed && Date.now() - t0 < maxMs) {
+      let ev = null;
+      try { ev = await store.waitFor(chan(s.id), step, check); } catch (e) { console.error('stream:', e && e.message); await new Promise(r => setTimeout(r, 1000)); }
+      if (ev) { since = ev[ev.length - 1].i; write({ events: ev, last: since, now: Date.now() }); beat = Date.now(); }
+      else if (Date.now() - beat >= 3000) { write({ hb: Date.now() }); beat = Date.now(); }
+    }
+    write({ end: 1 }); if (!closed) res.end();
+  }
 
   const send = (res, code, o) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(o)); };
   const readBody = async req => {
@@ -122,7 +146,9 @@ function createApp(cfg = cfgDefault, store) {
     if (req.method === 'GET' || req.method === 'HEAD') return send(res, 200, { ok: 1, name: 'chaty-bails-api', store: store.kind, secret: !!cfg.APP_SECRET, chaty: !!(cfg.CHATY_URL && cfg.APP_SECRET) });
     if (req.method !== 'POST') return send(res, 404, { err: 'No encontrado' });
     try {
-      const b = await readBody(req), f = Object.prototype.hasOwnProperty.call(A, b.a) && A[b.a];
+      const b = await readBody(req);
+      if (b.a === 'bot_stream') return await streamBot(b, req, res);
+      const f = Object.prototype.hasOwnProperty.call(A, b.a) && A[b.a];
       if (!f) throw new E('Acción desconocida');
       send(res, 200, await f(b, req));
     } catch (e) {

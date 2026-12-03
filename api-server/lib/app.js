@@ -54,10 +54,13 @@ function createApp(cfg = cfgDefault, store) {
     },
     async bot_me(b, req) { const s = await session(req); return { id: s.id, name: s.name }; },
     async bot_poll(b, req) {
-      const s = await session(req), since = +b.since || 0, wait = Math.max(0, Math.min(+b.wait || 20, cfg.POLL_MAX_S));
+      const s = await session(req), wait = Math.max(0, Math.min(+b.wait || 20, cfg.POLL_MAX_S));
+      let since = +b.since || 0, reset = false;
+      const cur = await store.last(evKey(s.id));
+      if (since > cur) { since = cur; reset = true; }   // el bot venía de otra versión/base de datos de la API: se alinea para no ignorar mensajes nuevos
       const check = async () => { const ev = await store.since(evKey(s.id), since); return ev.length ? ev.slice(0, 50) : null; };
       const events = (await store.waitFor(chan(s.id), wait * 1000, check)) || [];
-      return { events, last: events.length ? events[events.length - 1].i : since };
+      return { events, last: events.length ? events[events.length - 1].i : since, reset: reset ? since : null };
     },
     async bot_send(b, req) {
       const s = await session(req), text = String(b.text || '');

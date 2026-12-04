@@ -67,9 +67,11 @@ function createApp(cfg = cfgDefault, store) {
       if (!text) throw new E('Mensaje vacío');
       if (text.length > 190000) throw new E('La foto pesa demasiado para Chaty (máx. ~140 KB)');
       if (!b.chat && !b.to) throw new E('Falta chat o to');
-      if (chatyOn()) return hook({ kind: 'send', bot: s.id, chat: b.chat ? String(b.chat) : undefined, to: b.to ? digits(b.to) : undefined, text, reply: +b.reply || undefined });
+      const ck = b.cid ? 'sd:' + s.id + ':' + String(b.cid).slice(0, 24) : null;
+      if (ck) { const prev = await store.get(ck); if (prev) return prev; }   // reintento del mismo envío: se devuelve el resultado anterior
+      if (chatyOn()) { const r = await hook({ kind: 'send', bot: s.id, chat: b.chat ? String(b.chat) : undefined, to: b.to ? digits(b.to) : undefined, text, reply: +b.reply || undefined }); if (ck) await store.set(ck, r, 180); return r; }
       const i = await out(s, { kind: 'send', chat: b.chat ? String(b.chat) : undefined, to: b.to ? digits(b.to) : undefined, text, reply: +b.reply || undefined });
-      return { ok: 1, msg: { i, x: text, t: now() }, chat: b.chat ? String(b.chat) : undefined };
+      const res = { ok: 1, msg: { i, x: text, t: now() }, chat: b.chat ? String(b.chat) : undefined }; if (ck) await store.set(ck, res, 180); return res;
     },
     async bot_edit(b, req) { const s = await session(req); if (chatyOn()) return hook({ kind: 'edit', bot: s.id, chat: String(b.chat || ''), id: +b.id, text: String(b.text || '').slice(0, 2000) }); await out(s, { kind: 'edit', chat: String(b.chat || ''), id: +b.id, text: String(b.text || '').slice(0, 2000) }); return { ok: 1 }; },
     async bot_del(b, req) { const s = await session(req); if (chatyOn()) return hook({ kind: 'del', bot: s.id, chat: String(b.chat || ''), id: +b.id }); await out(s, { kind: 'del', chat: String(b.chat || ''), id: +b.id }); return { ok: 1 }; },
